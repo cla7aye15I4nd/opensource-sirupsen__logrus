@@ -131,6 +131,7 @@ func BenchmarkFormatter(b *testing.B) {
 		name      string
 		formatter logrus.Formatter
 		fields    logrus.Fields
+		message   string
 	}{
 		{
 			name:      "text/empty",
@@ -138,9 +139,69 @@ func BenchmarkFormatter(b *testing.B) {
 			fields:    logrus.Fields{},
 		},
 		{
-			name:      "text/one_string",
+			name:      "text/message/short",
 			formatter: &logrus.TextFormatter{DisableColors: true},
-			fields:    logrus.Fields{"foo": "bar"},
+			message:   "request-failed",
+		},
+		{
+			name:      "text/message/short/quoted",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			message:   "request failed",
+		},
+		{
+			name:      "text/message/long",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			message:   strings.Repeat("upstream-request-failed-connection-reset-by-peer--", 8),
+		},
+		{
+			name:      "text/message/long/quoted",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			message:   strings.Repeat("upstream request failed connection reset by peer  ", 8),
+		},
+		{
+			name:      "text/message/long/escaped",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			message:   strings.Repeat("key=\"value\"\n", 32),
+		},
+		{
+			name:      "text/string/short",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			fields:    logrus.Fields{"detail": "request-failed"},
+		},
+		{
+			name:      "text/string/short/quoted",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			fields:    logrus.Fields{"detail": "request failed"},
+		},
+		{
+			name:      "text/string/long",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			fields:    logrus.Fields{"detail": strings.Repeat("upstream-request-failed-connection-reset-by-peer--", 8)},
+		},
+		{
+			name:      "text/string/long/quoted",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			fields:    logrus.Fields{"detail": strings.Repeat("upstream request failed connection reset by peer  ", 8)},
+		},
+		{
+			name:      "text/bytes/short",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			fields:    logrus.Fields{"detail": []byte("request-failed")},
+		},
+		{
+			name:      "text/bytes/short/quoted",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			fields:    logrus.Fields{"detail": []byte("request failed")},
+		},
+		{
+			name:      "text/bytes/long",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			fields:    logrus.Fields{"detail": []byte(strings.Repeat("upstream-request-failed-connection-reset-by-peer--", 8))},
+		},
+		{
+			name:      "text/bytes/long/quoted",
+			formatter: &logrus.TextFormatter{DisableColors: true},
+			fields:    logrus.Fields{"detail": []byte(strings.Repeat("upstream request failed connection reset by peer  ", 8))},
 		},
 		{
 			name:      "text/one_numeric",
@@ -266,57 +327,18 @@ func BenchmarkFormatter(b *testing.B) {
 		},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
+			message := tc.message
+			if message == "" {
+				message = "message"
+			}
 			benchmarkFormat(b, tc.formatter, &logrus.Entry{
 				Time:    time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 				Level:   logrus.InfoLevel,
-				Message: "message",
+				Message: message,
 				Data:    tc.fields,
 				Logger:  logrus.New(),
 				Buffer:  &bytes.Buffer{},
 			})
-		})
-	}
-}
-
-// BenchmarkFormatter_TextQuoting measures quoting overhead for messages
-// and byte fields, with and without reuse of the output buffer.
-func BenchmarkFormatter_TextQuoting(b *testing.B) {
-	long := strings.Repeat("upstream request failed: connection reset by peer; ", 8)
-
-	for _, tc := range []struct {
-		name   string
-		msg    string
-		fields logrus.Fields
-	}{
-		{name: "short", msg: "request failed"},
-		{name: "long", msg: long},
-		{name: "escaped", msg: strings.Repeat("key=\"value\"\n", 32)},
-		{name: "short_bytes", fields: logrus.Fields{"detail": []byte("request failed")}},
-		{name: "long_bytes", fields: logrus.Fields{"detail": []byte(long)}},
-	} {
-		b.Run(tc.name, func(b *testing.B) {
-			for _, reuse := range []bool{false, true} {
-				name := "fresh"
-				if reuse {
-					name = "reused"
-				}
-
-				b.Run(name, func(b *testing.B) {
-					f := &logrus.TextFormatter{
-						DisableColors:    true,
-						DisableTimestamp: true,
-					}
-					entry := &logrus.Entry{
-						Level:   logrus.InfoLevel,
-						Message: tc.msg,
-						Data:    tc.fields,
-					}
-					if reuse {
-						entry.Buffer = &bytes.Buffer{}
-					}
-					benchmarkFormat(b, f, entry)
-				})
-			}
 		})
 	}
 }
